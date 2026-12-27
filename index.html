@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Name that score</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600;700&family=Limelight&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#1c070d;--panel:#34101a;--line:#6b2937;--ink:#fff3f1;--soft:#e2b9bc;--velvet:#a3142c;--mint:#8ff0cc;--bad:#ff9d8a}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+main{max-width:760px;margin:auto;padding:0 16px 48px}
+h1,h2{font-family:Limelight,Georgia,serif;font-weight:400;line-height:1.1;margin:0}
+h2{font-size:28px}
+p{margin:0}
+button,input,select{font:inherit;color:inherit;min-height:46px;border-radius:8px;border:1px solid var(--line);background:var(--panel);padding:8px 14px}
+button{cursor:pointer;font-weight:600}
+button:disabled{cursor:default}
+button.go{background:var(--mint);border-color:var(--mint);color:#0b2a20}
+button.go:disabled{opacity:.45}
+:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
+.soft{color:var(--soft)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.row>.go{flex:1 1 180px}
+section{display:grid;gap:18px;padding-top:20px}
+#warn{background:var(--mint);color:#0b2a20;padding:12px 16px}
+#warn code{font-weight:700;overflow-wrap:anywhere}
+
+#stage{position:relative;aspect-ratio:16/9;background:#000;overflow:hidden;margin:0 -16px;border-bottom:8px solid #5b0b1a}
+#stage iframe,#player{position:absolute;inset:0;width:100%;height:100%;border:0}
+.drape{position:absolute;inset:0 50% 0 0;background:repeating-linear-gradient(90deg,#6e0a1c 0,#b81a35 18px,#8c1026 34px,#5b0715 48px);transition:transform .9s cubic-bezier(.6,0,.2,1)}
+.drape+.drape{inset:0 0 0 50%}
+#stage.open .drape{transform:translateX(-101%)}
+#stage.open .drape+.drape{transform:translateX(101%)}
+#face{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;gap:6px;padding:16px;background:radial-gradient(closest-side,#2a0209d9,#2a020900);transition:opacity .3s}
+#stage.open #face{opacity:0}
+#face h1{font-size:clamp(32px,8vw,52px)}
+#count{font:400 clamp(56px,16vw,104px)/1 Limelight,Georgia,serif}
+.drape,#face{pointer-events:none}
+#stage.block #face{pointer-events:auto}
+#bar{height:6px;margin:0 -16px;background:var(--panel)}
+#bar i{display:block;height:100%;width:0;background:var(--mint)}
+@media(min-width:800px){#stage,#bar{margin-inline:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<p id="warn" hidden></p>
+<main>
+<div id="stage"><div id="player"></div><div class="drape"></div><div class="drape"></div>
+<div id="face"><h1 id="faceTitle">Name that score</h1><div id="count" hidden></div><p id="faceNote">Fifteen seconds of music. Which film?</p></div></div>
+<div id="bar"><i></i></div>
+
+<style>
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
+label{display:grid;gap:4px;font-weight:600}
+</style>
+<section id="home">
+  <div class="opts">
+    <label>How to play<select id="mode"><option value="choice">Pick from 4 films</option><option value="host">Party: guess aloud</option></select></label>
+    <label>Rounds<select id="rounds"><option>5</option><option selected>10</option><option>15</option><option value="999">All</option></select></label>
+    <label>Clip length<select id="len"><option value="10">10 seconds</option><option value="15" selected>15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option></select></label>
+  </div>
+  <div class="row"><button class="go" id="start">Start quiz</button><button id="toEdit">Edit themes</button></div>
+  <p class="soft" id="best"></p>
+</section>
+
+<style>
+#answers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px}
+#answers button{text-align:start;min-height:56px}
+#answers .right{background:var(--mint);border-color:var(--mint);color:#0b2a20}
+#answers .wrong{border-color:var(--bad);color:var(--bad);text-decoration:line-through}
+#reveal{display:grid;gap:10px;background:var(--panel);padding:18px;border-radius:10px}
+#top{justify-content:space-between}
+.nudge{gap:6px}.nudge button{padding-inline:12px}
+</style>
+<section id="quiz" hidden>
+  <div class="row" id="top"><b id="where"></b><span id="score" class="soft"></span></div>
+  <div class="row"><button class="go" id="play">Play clip</button><button id="show">Show answer</button></div>
+  <p id="msg" role="status" class="soft"></p>
+  <div id="answers"></div>
+  <div id="reveal" hidden>
+    <p id="verdict"></p><h2 id="film"></h2><p id="info"></p>
+    <div class="row nudge"><span class="soft">Clip starts at <b id="at"></b></span>
+      <button data-n="-5" aria-label="Start 5 seconds earlier">−5s</button><button data-n="-1" aria-label="Start 1 second earlier">−1s</button><button data-n="1" aria-label="Start 1 second later">+1s</button><button data-n="5" aria-label="Start 5 seconds later">+5s</button></div>
+    <div class="row" id="self"><button id="knew">Got it</button><button id="missed">Missed it</button></div>
+    <button class="go" id="next">Next theme</button>
+  </div>
+  <button id="quit">End quiz</button>
+</section>
+
+<section id="end" hidden>
+  <h2 id="endTitle"></h2><p id="endText" class="soft"></p>
+  <div class="row"><button class="go" id="again">Play again</button><button id="endHome">Change settings</button></div>
+</section>
+
+<style>
+#list{display:grid;gap:8px;padding:0;margin:0;list-style:none}
+#list li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:8px}
+#form{display:grid;gap:12px;background:var(--panel);padding:16px;border-radius:10px}
+#form input{width:100%;background:var(--bg)}
+</style>
+<section id="edit" hidden>
+  <div class="row" style="justify-content:space-between"><h2>Your themes</h2><button id="editHome">Done</button></div>
+  <form id="form">
+    <div class="opts">
+      <label>Film<input id="f_film" required></label><label>Composer<input id="f_comp"></label>
+      <label>Piece<input id="f_cue"></label><label>Year<input id="f_year" inputmode="numeric"></label>
+      <label>YouTube link<input id="f_url" required></label><label>Start (m:ss)<input id="f_start" value="0:00"></label>
+    </div>
+    <p id="f_msg" role="status" class="soft"></p>
+    <div class="row"><button class="go" id="f_save">Add theme</button><button type="button" id="f_test">Test clip</button><button type="button" id="f_now">Start at current position</button><button type="button" id="f_clear">Clear</button></div>
+  </form>
+  <ul id="list"></ul>
+  <button id="reset">Restore the original list</button>
+</section>
+</main>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+// film, year, composer, piece, YouTube id, start second. IDs are plain YouTube video ids.
+const BASE=[
+["Star Wars",1977,"John Williams","Main Title","_D0ZQPqeJkk",3],
+["Dr. No (James Bond)",1962,"Monty Norman / John Barry","James Bond Theme","Ii1tc493bZM",5],
+["Raiders of the Lost Ark",1981,"John Williams","Raiders March","-bTpp8PQSog",8],
+["Back to the Future",1985,"Alan Silvestri","Main theme","e8TZbze72Bc",15],
+["Jurassic Park",1993,"John Williams","Welcome to Jurassic Park","msimASAXoys",50],
+["Harry Potter and the Philosopher's Stone",2001,"John Williams","Hedwig's Theme","1Li0SWlwe34",2],
+["Titanic",1997,"James Horner","Hymn to the Sea","6wz1xA5kxVI",15],
+["The Good, the Bad and the Ugly",1966,"Ennio Morricone","Main theme","fzw34HKjfjU",8],
+["The Godfather",1972,"Nino Rota","Love Theme","fmY7kH-KB48",10],
+["Jaws",1975,"John Williams","Main Title","3qn7M6aLLHg",25],
+["Superman",1978,"John Williams","Main theme","78N2SP6JFaI",45],
+["Batman",1989,"Danny Elfman","The Batman Theme","8JtDHoK9KL8",35],
+["The Avengers",2012,"Alan Silvestri","The Avengers","72MeeEMDXps",60],
+["Inception",2010,"Hans Zimmer","Time","Z0kGAz6HYM8",120],
+["The Lord of the Rings: The Fellowship of the Ring",2001,"Howard Shore","Concerning Hobbits","-WE33jmI_QY",30],
+["The Lion King",1994,"Hans Zimmer","This Land","v_U4in8WeS0",50],
+["Rocky",1976,"Bill Conti","Gonna Fly Now","gW9NiDKK-9o",0],
+["Edward Scissorhands",1990,"Danny Elfman","Ice Dance","VMfs1rlw4tc",30],
+["Amélie",2001,"Yann Tiersen","Comptine d'un autre été","pEq62PV2GUM",15],
+["The Da Vinci Code",2006,"Hans Zimmer","Chevaliers de Sangreal","u5FyRZbqfeM",140],
+["Robin Hood: Prince of Thieves",1991,"Michael Kamen","Overture","maA5bCx3_Jk",30],
+["Lawrence of Arabia",1962,"Maurice Jarre","Overture","RuxHLzwlDY4",90],
+["Once Upon a Time in the West",1968,"Ennio Morricone","Man with a Harmonica","HYm0wfQZuSU",10],
+["Pirates of the Caribbean: Dead Man's Chest",2006,"Hans Zimmer","Jack Sparrow","scjD_zrHbpA",15]
+].map(([film,year,comp,cue,id,start])=>({film,year,comp,cue,id,start}));
+
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const copy=a=>a.map(t=>({...t}));
+let themes=load('nts-themes',null);
+if(!Array.isArray(themes))themes=copy(BASE);
+const shuffle=a=>{a=[...a];for(let i=a.length;i>1;){const j=Math.random()*i--|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const mmss=s=>`${s/60|0}:${String(Math.floor(s%60)).padStart(2,'0')}`;
+const secs=v=>v.trim().split(':').reduce((n,p)=>n*60+(+p||0),0);
+const ytId=v=>{v=v.trim();if(/^[\w-]{11}$/.test(v))return v;return v.match(/(?:v=|youtu\.be\/|\/embed\/|\/shorts\/|\/live\/)([\w-]{11})/)?.[1]};
+
+// ---- player ----
+let player,ready=false,clip=null,tick=0,wait=0,say=()=>{};
+window.onYouTubeIframeAPIReady=()=>{
+  player=new YT.Player('player',{width:'100%',height:'100%',videoId:themes[0]?.id||BASE[0].id,
+    playerVars:{playsinline:1,rel:0,iv_load_policy:3,origin:location.origin},
+    events:{onReady(){ready=true;if(clip)cue(clip.id,clip.start)},onStateChange:onState,onError:onErr}});
+};
+function cue(id,start){
+  stop();clip={id,start,len:+$('len').value,live:false};
+  if(ready)player.cueVideoById({videoId:id,startSeconds:start});
+}
+function play(){
+  if(!clip)return;
+  if(!ready){say('The YouTube player is still loading. Check your connection if this stays.');return}
+  clip.live=true;player.seekTo(clip.start,true);player.playVideo();
+  clearTimeout(wait);wait=setTimeout(()=>say('If there is no sound, tap the curtain once. Some phones need that first tap.'),3000);
+}
+function stop(){
+  clearInterval(tick);clearTimeout(wait);tick=0;$('stage').classList.remove('block');
+  document.querySelector('#bar i').style.width='0';
+  if(clip)clip.live=false;
+  if(ready)player.pauseVideo();
+}
+function onState(e){
+  if(e.data!==1||!clip)return;
+  clearTimeout(wait);
+  // A tap straight on the player also counts as playing the clip.
+  if(!clip.live){if($('stage').classList.contains('open'))return;clip.live=true}
+  $('stage').classList.add('block');say('');clearInterval(tick);
+  tick=setInterval(()=>{
+    const gone=player.getCurrentTime()-clip.start,left=clip.len-gone;
+    if(gone<-2)return;
+    $('count').textContent=Math.max(0,Math.ceil(Math.min(left,clip.len)));
+    document.querySelector('#bar i').style.width=Math.max(0,Math.min(100,gone/clip.len*100))+'%';
+    if(left<=0){stop();$('count').textContent='?';$('play').textContent='Play again'}
+  },100);
+}
+function onErr(e){
+  stop();
+  if(e.data===153){hosting();return}
+  if(e.data===2||e.data===5||e.data>=100)say('YouTube will not play this video here. Skip it, or give it another link under Edit themes.',true);
+}
+function hosting(){
+  $('warn').hidden=false;
+  $('warn').innerHTML='YouTube only plays inside pages opened from a web address, not from a file. Put this page on a web host, or in its folder run <code>python3 -m http.server 8000</code> and open <code>http://localhost:8000</code>.';
+}
+if(!/^https?:$/.test(location.protocol))hosting();
+const api=document.createElement('script');api.src='https://www.youtube.com/iframe_api';
+api.onerror=()=>say('YouTube could not be reached. Check your connection and reload.');document.head.append(api);
+
+// ---- views ----
+function view(v){
+  for(const i of['home','quiz','end','edit'])$(i).hidden=i!==v;
+  $('stage').classList.toggle('open',v==='edit');
+  $('faceTitle').hidden=v==='quiz';$('faceNote').hidden=v==='quiz';$('count').hidden=v!=='quiz';
+  scrollTo(0,0);
+}
+function home(){stop();clip=null;view('home');
+  const b=load('nts-best',null);
+  $('best').textContent=`${themes.length} themes ready.`+(b?` Best score: ${b.s} of ${b.n}.`:'');}
+
+// ---- quiz ----
+let game;
+function startQuiz(){
+  if(themes.length<4){$('best').textContent='Add at least 4 themes first.';return}
+  save('nts-set',[$('mode').value,$('rounds').value,$('len').value]);
+  game={list:shuffle(themes).slice(0,+$('rounds').value),i:0,score:0,done:0,host:$('mode').value==='host'};
+  view('quiz');round();
+}
+function round(){
+  const t=game.list[game.i];
+  game.over=false;$('stage').classList.remove('open');$('count').textContent='?';
+  $('where').textContent=`Theme ${game.i+1} of ${game.list.length}`;tally();
+  $('play').textContent='Play clip';$('show').hidden=false;$('show').textContent='Show answer';$('reveal').hidden=true;
+  say=(m,skip)=>{$('msg').textContent=m;if(skip&&!game.over)$('show').textContent='Skip theme',game.skip=true};
+  game.skip=false;say('');
+  const films=[...new Set(themes.map(x=>x.film))].filter(f=>f!==t.film);
+  $('answers').replaceChildren(...(game.host?[]:shuffle([t.film,...shuffle(films).slice(0,3)]).map(f=>{
+    const b=document.createElement('button');b.textContent=f;b.onclick=()=>answer(f);return b})));
+  cue(t.id,t.start);
+}
+const tally=()=>$('score').textContent=`Score ${game.score} of ${game.done}`;
+function answer(pick){
+  if(game.over)return;
+  const t=game.list[game.i],ok=pick===t.film;game.over=true;
+  const shown=pick===null;
+  if(!game.skip&&!game.host){game.done++;if(ok)game.score++}
+  for(const b of $('answers').children){b.disabled=true;if(b.textContent===t.film)b.className='right';else if(b.textContent===pick)b.className='wrong'}
+  $('verdict').textContent=game.skip?'Skipped, not counted':game.host?'The answer is':ok?'Correct':shown?'The answer is':'Not this time';
+  $('film').textContent=t.film;
+  $('info').textContent=[t.year,t.cue,t.comp].filter(Boolean).join(' · ');
+  $('at').textContent=mmss(t.start);
+  $('self').hidden=!game.host||game.skip;$('knew').disabled=$('missed').disabled=false;
+  $('next').textContent=game.i+1<game.list.length?'Next theme':'See result';
+  $('show').hidden=true;$('reveal').hidden=false;$('stage').classList.add('open');tally();
+}
+function self(ok){game.done++;if(ok)game.score++;$('knew').disabled=$('missed').disabled=true;tally()}
+function next(){
+  if(++game.i<game.list.length){round();$('stage').scrollIntoView({block:'start'});return}
+  finish();
+}
+function finish(){
+  stop();clip=null;view('end');
+  const {score:s,done:n}=game;
+  $('endTitle').textContent=n?`You got ${s} of ${n}`:'Quiz over';
+  const b=load('nts-best',null);
+  const rec=s>0&&n>=5&&(!b||s/n>b.s/b.n||(s/n===b.s/b.n&&n>b.n));
+  if(rec)save('nts-best',{s,n});
+  $('endText').textContent=rec?'That is your best score so far.':b?`Your best is ${b.s} of ${b.n}.`:'';
+}
+$('start').onclick=$('again').onclick=startQuiz;
+$('play').onclick=play;$('show').onclick=()=>answer(null);$('next').onclick=next;
+$('knew').onclick=()=>self(true);$('missed').onclick=()=>self(false);
+$('quit').onclick=()=>game.done?finish():home();$('endHome').onclick=home;
+for(const b of document.querySelectorAll('[data-n]'))b.onclick=()=>{
+  const t=game.list[game.i];t.start=Math.max(0,t.start+ +b.dataset.n);save('nts-themes',themes);
+  $('at').textContent=mmss(t.start);cue(t.id,t.start);play();
+};
+
+// ---- editor ----
+let editing=null;
+function fill(t){
+  editing=t;
+  $('f_film').value=t?.film||'';$('f_comp').value=t?.comp||'';$('f_cue').value=t?.cue||'';$('f_year').value=t?.year||'';
+  $('f_url').value=t?'https://youtu.be/'+t.id:'';$('f_start').value=mmss(t?.start||0);
+  $('f_save').textContent=t?'Save changes':'Add theme';say('');
+}
+function draw(){
+  $('list').replaceChildren(...themes.map(t=>{
+    const li=document.createElement('li'),d=document.createElement('div'),e=document.createElement('button'),x=document.createElement('button');
+    const n=document.createElement('b'),s=document.createElement('div');n.textContent=t.film;s.className='soft';s.textContent=`${t.cue||'Theme'} · from ${mmss(t.start)}`;d.append(n,s);
+    e.textContent='Edit';e.setAttribute('aria-label','Edit '+t.film);e.onclick=()=>{fill(t);cue(t.id,t.start);scrollTo(0,0)};
+    x.textContent='Delete';x.setAttribute('aria-label','Delete '+t.film);
+    x.onclick=()=>{if(x.dataset.sure){themes=themes.filter(o=>o!==t);save('nts-themes',themes);if(editing===t)fill(null);draw()}else{x.dataset.sure=1;x.textContent='Sure?'}};
+    li.append(d,e,x);return li}));
+}
+$('toEdit').onclick=()=>{view('edit');say=m=>$('f_msg').textContent=m;fill(null);draw()};
+$('editHome').onclick=home;$('f_clear').onclick=()=>fill(null);
+$('f_test').onclick=()=>{const id=ytId($('f_url').value);if(!id){say('That does not look like a YouTube link.');return}say('');cue(id,secs($('f_start').value));play()};
+$('f_now').onclick=()=>{if(ready&&clip)$('f_start').value=mmss(player.getCurrentTime());else say('Test the clip first.')};
+$('form').onsubmit=e=>{
+  e.preventDefault();const id=ytId($('f_url').value);if(!id){say('That does not look like a YouTube link.');return}
+  const t={film:$('f_film').value.trim(),comp:$('f_comp').value.trim(),cue:$('f_cue').value.trim(),year:$('f_year').value.trim(),id,start:secs($('f_start').value)};
+  if(!t.film){say('Enter the film.');return}
+  const was=editing;if(was)Object.assign(was,t);else themes.unshift(t);
+  save('nts-themes',themes);fill(null);draw();say(was?'Changes saved.':'Theme added.');
+};
+$('reset').onclick=()=>{const b=$('reset');if(b.dataset.sure){themes=copy(BASE);save('nts-themes',themes);delete b.dataset.sure;b.textContent='Restore the original list';fill(null);draw()}else{b.dataset.sure=1;b.textContent='This removes your changes. Tap again to restore'}};
+
+const set=load('nts-set',null);if(Array.isArray(set))['mode','rounds','len'].forEach((k,i)=>{$(k).value=set[i];if(!$(k).value)$(k).selectedIndex=0});
+home();
+}
+</script>
+</body>
+</html>
