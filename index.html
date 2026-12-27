@@ -127,25 +127,14 @@ const BASE=[
 ["Dr. No (James Bond)",1962,"Monty Norman / John Barry","James Bond Theme","Ii1tc493bZM",5],
 ["Raiders of the Lost Ark",1981,"John Williams","Raiders March","-bTpp8PQSog",8],
 ["Back to the Future",1985,"Alan Silvestri","Main theme","e8TZbze72Bc",15],
-["Jurassic Park",1993,"John Williams","Welcome to Jurassic Park","msimASAXoys",50],
 ["Harry Potter and the Philosopher's Stone",2001,"John Williams","Hedwig's Theme","1Li0SWlwe34",2],
 ["Titanic",1997,"James Horner","Hymn to the Sea","6wz1xA5kxVI",15],
 ["The Good, the Bad and the Ugly",1966,"Ennio Morricone","Main theme","fzw34HKjfjU",8],
 ["The Godfather",1972,"Nino Rota","Love Theme","fmY7kH-KB48",10],
 ["Jaws",1975,"John Williams","Main Title","3qn7M6aLLHg",25],
-["Superman",1978,"John Williams","Main theme","78N2SP6JFaI",45],
-["Batman",1989,"Danny Elfman","The Batman Theme","8JtDHoK9KL8",35],
-["The Avengers",2012,"Alan Silvestri","The Avengers","72MeeEMDXps",60],
-["Inception",2010,"Hans Zimmer","Time","Z0kGAz6HYM8",120],
-["The Lord of the Rings: The Fellowship of the Ring",2001,"Howard Shore","Concerning Hobbits","-WE33jmI_QY",30],
 ["The Lion King",1994,"Hans Zimmer","This Land","v_U4in8WeS0",50],
 ["Rocky",1976,"Bill Conti","Gonna Fly Now","gW9NiDKK-9o",0],
-["Edward Scissorhands",1990,"Danny Elfman","Ice Dance","VMfs1rlw4tc",30],
-["Amélie",2001,"Yann Tiersen","Comptine d'un autre été","pEq62PV2GUM",15],
-["The Da Vinci Code",2006,"Hans Zimmer","Chevaliers de Sangreal","u5FyRZbqfeM",140],
-["Robin Hood: Prince of Thieves",1991,"Michael Kamen","Overture","maA5bCx3_Jk",30],
 ["Lawrence of Arabia",1962,"Maurice Jarre","Overture","RuxHLzwlDY4",90],
-["Once Upon a Time in the West",1968,"Ennio Morricone","Man with a Harmonica","HYm0wfQZuSU",10],
 ["Pirates of the Caribbean: Dead Man's Chest",2006,"Hans Zimmer","Jack Sparrow","scjD_zrHbpA",15]
 ].map(([film,year,comp,cue,id,start])=>({film,year,comp,cue,id,start}));
 
@@ -154,6 +143,8 @@ const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 const copy=a=>a.map(t=>({...t}));
 let themes=load('nts-themes',null);
 if(!Array.isArray(themes))themes=copy(BASE);
+// Themes dropped from the original list also leave a list saved earlier, once.
+if(!load('nts-trim1',0)){const gone=['msimASAXoys', '78N2SP6JFaI', '8JtDHoK9KL8', '72MeeEMDXps', 'Z0kGAz6HYM8', '-WE33jmI_QY', 'VMfs1rlw4tc', 'pEq62PV2GUM', 'u5FyRZbqfeM', 'maA5bCx3_Jk', 'HYm0wfQZuSU'];themes=themes.filter(t=>!gone.includes(t.id));save('nts-trim1',1);if(load('nts-themes',null))save('nts-themes',themes)}
 const shuffle=a=>{a=[...a];for(let i=a.length;i>1;){const j=Math.random()*i--|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 const mmss=s=>`${s/60|0}:${String(Math.floor(s%60)).padStart(2,'0')}`;
 const secs=v=>v.trim().split(':').reduce((n,p)=>n*60+(+p||0),0);
